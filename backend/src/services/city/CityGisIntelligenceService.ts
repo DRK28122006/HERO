@@ -10,9 +10,9 @@ import {
   HazardExposureStatus,
   classifyHazardExposure,
   haversineDistanceMeters,
-  isValidWgs84Coord,
   validateGeoJsonFeatureCollection
 } from './geoSpatialMath';
+import { isValidWgs84Coordinate } from '../../utils/geoValidation';
 
 export interface GisLayerCatalogEntry {
   id: string;
@@ -57,18 +57,28 @@ const geojsonCache = new Map<
 >();
 
 function resolveGisDataDir(): string | null {
+  // Centralized, deterministic GeoJSON data directory resolution
+  // Priority order: explicit env override -> relative from this file -> cwd-based -> absolute fallback
   const candidates = [
     process.env.HERO_GIS_DATA_DIR,
+    // From backend/src/services/city/ -> frontend/public/gis-3d/data
     path.resolve(__dirname, '../../../../frontend/public/gis-3d/data'),
+    // From backend/dist/services/city/ (compiled) -> frontend/public/gis-3d/data
     path.resolve(__dirname, '../../../frontend/public/gis-3d/data'),
-    path.resolve(process.cwd(), '../frontend/public/gis-3d/data'),
-    path.resolve(process.cwd(), 'frontend/public/gis-3d/data')
+    // From project root
+    path.resolve(process.cwd(), 'frontend/public/gis-3d/data'),
+    // From backend directory
+    path.resolve(process.cwd(), '../frontend/public/gis-3d/data')
   ].filter(Boolean) as string[];
 
   for (const dir of candidates) {
     try {
       if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) {
-        return dir;
+        // Verify at least one expected GeoJSON file exists to confirm it's the right directory
+        const testFiles = ['ap_districts.geojson', 'unified_hospitals.geojson'];
+        if (testFiles.some(f => fs.existsSync(path.join(dir, f)))) {
+          return dir;
+        }
       }
     } catch {}
   }
@@ -189,7 +199,7 @@ export class CityGisIntelligenceService {
     });
 
     const mappedIncidents = (incResult.items as Array<Record<string, any>>).filter(inc =>
-      isValidWgs84Coord(inc.locationLat, inc.locationLng)
+      isValidWgs84Coordinate(inc.locationLat, inc.locationLng)
     );
     const unmappedIncidentsCount = incResult.items.length - mappedIncidents.length;
 
@@ -221,27 +231,27 @@ export class CityGisIntelligenceService {
         ? loadValidatedGeoJson('aditya_roads.geojson')
         : { crs: 'unavailable', features: [], rejectedFeatureCount: 0, loadedAt: now };
 
-    const focusLat = isValidWgs84Coord(query.focusLat, query.focusLng)
+    const focusLat = isValidWgs84Coordinate(query.focusLat, query.focusLng)
       ? (query.focusLat as number)
-      : isValidWgs84Coord(city.centerLat, city.centerLng)
+      : isValidWgs84Coordinate(city.centerLat, city.centerLng)
         ? (city.centerLat as number)
         : 16.9891;
-    const focusLng = isValidWgs84Coord(query.focusLat, query.focusLng)
+    const focusLng = isValidWgs84Coordinate(query.focusLat, query.focusLng)
       ? (query.focusLng as number)
-      : isValidWgs84Coord(city.centerLat, city.centerLng)
+      : isValidWgs84Coordinate(city.centerLat, city.centerLng)
         ? (city.centerLng as number)
         : 82.2475;
 
     // Filter reference GeoJSON collections to city geographic proximity (max 25km around city center) so cross-city assets aren't mixed
     const maxRefRadiusMeters = city.jurisdictionType === 'campus' ? 5_000 : 18_000;
-    const cityCenterLat = isValidWgs84Coord(city.centerLat, city.centerLng) ? (city.centerLat as number) : focusLat;
-    const cityCenterLng = isValidWgs84Coord(city.centerLat, city.centerLng) ? (city.centerLng as number) : focusLng;
+    const cityCenterLat = isValidWgs84Coordinate(city.centerLat, city.centerLng) ? (city.centerLat as number) : focusLat;
+    const cityCenterLng = isValidWgs84Coordinate(city.centerLat, city.centerLng) ? (city.centerLng as number) : focusLng;
 
     const scopedHospitals = hospitalsData.features
       .map(f => {
         const lng = f.geometry?.coordinates?.[0];
         const lat = f.geometry?.coordinates?.[1];
-        if (!isValidWgs84Coord(lat, lng)) return null;
+        if (!isValidWgs84Coordinate(lat, lng)) return null;
         const distFromCity = haversineDistanceMeters(cityCenterLat, cityCenterLng, lat, lng);
         if (distFromCity > maxRefRadiusMeters) return null;
         return {
@@ -278,7 +288,7 @@ export class CityGisIntelligenceService {
       const lng = f.geometry?.coordinates?.[0];
       const lat = f.geometry?.coordinates?.[1];
       return (
-        isValidWgs84Coord(lat, lng) &&
+        isValidWgs84Coordinate(lat, lng) &&
         haversineDistanceMeters(cityCenterLat, cityCenterLng, lat, lng) <= maxRefRadiusMeters
       );
     });
@@ -286,7 +296,7 @@ export class CityGisIntelligenceService {
     // 3. Nearby Facility Search (Strictly Straight-Line Haversine Distance)
     const searchRadius = Math.min(Math.max(query.radiusMeters ?? 15_000, 100), 25_000);
     const nearbyStations = directory.stations
-      .filter((st: any) => isValidWgs84Coord(st.lat, st.lng))
+      .filter((st: any) => isValidWgs84Coordinate(st.lat, st.lng))
       .map((st: any) => ({
         id: st.id,
         name: st.name,
@@ -313,7 +323,7 @@ export class CityGisIntelligenceService {
         source: h.source
       })),
       ...directory.facilities
-        .filter((f: any) => isValidWgs84Coord(f.lat, f.lng))
+        .filter((f: any) => isValidWgs84Coordinate(f.lat, f.lng))
         .map((f: any) => ({
           id: f.id,
           name: f.name,
@@ -387,7 +397,7 @@ export class CityGisIntelligenceService {
     if (scopedHazardFeatures.length > 0) {
       const hz = scopedHazardFeatures[0];
       for (const st of directory.stations) {
-        if (!isValidWgs84Coord(st.lat, st.lng)) continue;
+        if (!isValidWgs84Coordinate(st.lat, st.lng)) continue;
         const res = classifyHazardExposure(st.lat, st.lng, null, hz.geometry, 400);
         if (res.status !== 'outside') {
           exposedAssets.push({
@@ -457,11 +467,11 @@ export class CityGisIntelligenceService {
 
     // 6. Geographic Coverage Analysis (Straight-Line Station & Hospital Proximity)
     const gapThresholdMeters = city.jurisdictionType === 'campus' ? 1_500 : 4_500;
-    const mappedStations = directory.stations.filter((st: any) => isValidWgs84Coord(st.lat, st.lng));
+    const mappedStations = directory.stations.filter((st: any) => isValidWgs84Coordinate(st.lat, st.lng));
     const medicalPoints = [
       ...scopedHospitals.map(h => ({ id: h.id, name: h.name, lat: h.lat, lng: h.lng })),
       ...directory.facilities
-        .filter((f: any) => f.category === 'medical' && isValidWgs84Coord(f.lat, f.lng))
+        .filter((f: any) => f.category === 'medical' && isValidWgs84Coordinate(f.lat, f.lng))
         .map((f: any) => ({ id: f.id, name: f.name, lat: f.lat, lng: f.lng }))
     ];
 
@@ -518,7 +528,7 @@ export class CityGisIntelligenceService {
       hospitalsCount: number;
     } = null;
 
-    if (isValidWgs84Coord(query.selectLat, query.selectLng)) {
+    if (isValidWgs84Coordinate(query.selectLat, query.selectLng)) {
       const selLat = query.selectLat as number;
       const selLng = query.selectLng as number;
       const selRadius = Math.min(Math.max(query.selectRadiusMeters ?? 1500, 100), 25_000);
@@ -536,7 +546,7 @@ export class CityGisIntelligenceService {
 
       const selEventsCount = evResult.items.filter(
         ev =>
-          isValidWgs84Coord(ev.lat, ev.lng) &&
+          isValidWgs84Coordinate(ev.lat, ev.lng) &&
           haversineDistanceMeters(selLat, selLng, ev.lat!, ev.lng!) <= selRadius
       ).length;
 
