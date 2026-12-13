@@ -5,6 +5,7 @@ import { DispatchService } from '../incident/DispatchService';
 import { EventService } from '../incident/EventService';
 import { IncidentService } from '../incident/IncidentService';
 import { loadRawApsacStations, StationDirectoryService } from '../station/StationDirectoryService';
+import { isValidWgs84Coordinate, insideBbox } from '../../utils/geoValidation';
 
 export interface GeoBoundingBox {
   minLat: number;
@@ -35,13 +36,8 @@ export interface CityMapQuery {
   limit?: number;
 }
 
-export function isValidGeoCoord(lat: unknown, lng: unknown): boolean {
-  if (typeof lat !== 'number' || typeof lng !== 'number') return false;
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
-  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return false;
-  if (Math.abs(lat) < 0.0001 && Math.abs(lng) < 0.0001) return false;
-  return true;
-}
+// Re-export unified validation function for backward compatibility
+export { isValidWgs84Coordinate as isValidWgs84Coordinate } from '../../utils/geoValidation';
 
 export function parseBboxParam(raw: unknown): GeoBoundingBox | null {
   if (typeof raw !== 'string' || !raw.trim()) return null;
@@ -61,11 +57,6 @@ export function parseBboxParam(raw: unknown): GeoBoundingBox | null {
     throw Object.assign(new Error('Invalid bbox bounds.'), { code: 400 });
   }
   return { minLat, minLng, maxLat, maxLng };
-}
-
-function insideBbox(lat: number, lng: number, bbox: GeoBoundingBox | null | undefined): boolean {
-  if (!bbox) return true;
-  return lat >= bbox.minLat && lat <= bbox.maxLat && lng >= bbox.minLng && lng <= bbox.maxLng;
 }
 
 export class CityMapService {
@@ -116,7 +107,7 @@ export class CityMapService {
     });
 
     const mappedIncidentsRaw = (incResult.items as Array<Record<string, any>>).map(inc => {
-      const validCoord = isValidGeoCoord(inc.locationLat, inc.locationLng);
+      const validCoord = isValidWgs84Coordinate(inc.locationLat, inc.locationLng);
       const locationStatus: 'valid' | 'approximate' | 'missing_or_unavailable' = !validCoord
         ? 'missing_or_unavailable'
         : typeof inc.locationAccuracy === 'number' && inc.locationAccuracy > 150
@@ -156,7 +147,7 @@ export class CityMapService {
 
     const events = evResult.items
       .map(ev => {
-        const validCoord = isValidGeoCoord(ev.lat, ev.lng);
+        const validCoord = isValidWgs84Coordinate(ev.lat, ev.lng);
         const locationStatus: 'valid' | 'approximate' | 'missing_or_unavailable' = !validCoord
           ? 'missing_or_unavailable'
           : typeof ev.locationAccuracy === 'number' && ev.locationAccuracy > 150
@@ -195,7 +186,7 @@ export class CityMapService {
       ...st,
       commanderName: commanderByStation.get(st.id) || null,
       isOfficialApsac: st.source === 'apsac',
-      hasValidCoordinates: isValidGeoCoord(st.lat, st.lng)
+      hasValidCoordinates: isValidWgs84Coordinate(st.lat, st.lng)
     }));
 
     // Build APSAC station polygons strictly restricted to this city's stations (never expose external city boundaries)
@@ -223,7 +214,7 @@ export class CityMapService {
     }
 
     const hasBbox =
-      isValidGeoCoord(city.minLat, city.minLng) && isValidGeoCoord(city.maxLat, city.maxLng);
+      isValidWgs84Coordinate(city.minLat, city.minLng) && isValidWgs84Coordinate(city.maxLat, city.maxLng);
     const boundaryAvailable = apsacFeatures.length > 0 || hasBbox;
     const boundaryNotice =
       city.jurisdictionType === 'campus'
@@ -266,7 +257,7 @@ export class CityMapService {
             timestamp: number;
           }
         | undefined;
-      const validCoord = gps ? isValidGeoCoord(gps.latitude, gps.longitude) : false;
+      const validCoord = gps ? isValidWgs84Coordinate(gps.latitude, gps.longitude) : false;
       const freshness: 'live' | 'stale' | 'unavailable' = !validCoord || !gps?.timestamp
         ? 'unavailable'
         : now - gps.timestamp <= 120_000 && !['Offline', 'Lost Connection'].includes(off.status)
@@ -283,12 +274,12 @@ export class CityMapService {
 
     const facilities = directory.facilities.map((f: any) => ({
       ...f,
-      hasValidCoordinates: isValidGeoCoord(f.lat, f.lng)
+      hasValidCoordinates: isValidWgs84Coordinate(f.lat, f.lng)
     }));
 
     const units = directory.units.map((u: any) => ({
       ...u,
-      hasValidCoordinates: isValidGeoCoord(u.lat, u.lng)
+      hasValidCoordinates: isValidWgs84Coordinate(u.lat, u.lng)
     }));
 
     return {
@@ -314,7 +305,7 @@ export class CityMapService {
         totalIncidents: incResult.total,
         totalEvents: evResult.total,
         unmappedIncidentsCount: mappedIncidentsRaw.filter(i => !i.hasValidCoordinates).length,
-        unmappedEventsCount: evResult.items.filter(e => !isValidGeoCoord(e.lat, e.lng)).length,
+        unmappedEventsCount: evResult.items.filter(e => !isValidWgs84Coordinate(e.lat, e.lng)).length,
         unmappedStationsCount: stations.filter((s: any) => !s.hasValidCoordinates).length,
         liveOfficersCount: officers.filter((o: any) => o.telemetryFreshness === 'live').length,
         staleOfficersCount: officers.filter((o: any) => o.telemetryFreshness === 'stale').length

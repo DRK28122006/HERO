@@ -19,8 +19,10 @@ import {
   getOfflineCachedTileCount,
   precacheDistrictAreaTiles
 } from '../../../utils/offlineMapUtils';
-import { clusterMapPoints, isValidGeoCoordinate } from '../../../utils/mapGeoUtils';
-import { formatStraightLineDistance } from '../../../utils/gisAnalysisUtils';
+import { clusterMapPoints, isValidWgs84Coordinate, formatStraightLineDistance } from '../../../utils/unifiedGeoUtils';
+
+// Legacy alias for backward compatibility with existing code
+const isValidGeoCoordinate = isValidWgs84Coordinate;
 import { extractSosBreadcrumbs } from '../../../utils/sosTrailUtils';
 import { buildRadarTileUrl, fetchRainViewerRadar } from '../../../services/intelligence/RainViewerService';
 
@@ -72,6 +74,9 @@ interface CityOperationalMapCanvasProps {
   onViewportChange?: (viewport: { bbox: string; zoom: number }) => void;
   focusRequest?: { lat: number; lng: number; zoom?: number; key: number } | null;
   isOffline?: boolean;
+  // 2D/3D Camera synchronization
+  onCameraChange?: (camera: { lat: number; lng: number; zoom: number; heading?: number; pitch?: number }) => void;
+  cameraFrom2D?: { lat: number; lng: number; zoom: number; heading?: number; pitch?: number } | null;
 }
 
 const BASEMAP_URLS: Record<BasemapMode, { url: string; label: string; attribution: string }> = {
@@ -96,6 +101,10 @@ const BASEMAP_URLS: Record<BasemapMode, { url: string; label: string; attributio
     attribution: '&copy; OpenTopoMap'
   }
 };
+
+// Camera sync debouncing for 2D/3D synchronization
+let lastCameraSync2D = 0;
+const CAMERA_SYNC_DEBOUNCE_MS_2D = 300;
 
 function escapeHtml(raw: string): string {
   return raw
@@ -142,7 +151,9 @@ export default function CityOperationalMapCanvas({
   activeRoute,
   onViewportChange,
   focusRequest,
-  isOffline = false
+  isOffline = false,
+  onCameraChange,
+  cameraFrom2D
 }: CityOperationalMapCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -192,10 +203,10 @@ export default function CityOperationalMapCanvas({
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    const initLat = isValidGeoCoordinate(mapData.city.centerLat, mapData.city.centerLng)
+    const initLat = isValidWgs84Coordinate(mapData.city.centerLat, mapData.city.centerLng)
       ? mapData.city.centerLat!
       : 16.9891;
-    const initLng = isValidGeoCoordinate(mapData.city.centerLat, mapData.city.centerLng)
+    const initLng = isValidWgs84Coordinate(mapData.city.centerLat, mapData.city.centerLng)
       ? mapData.city.centerLng!
       : 82.2475;
 
@@ -268,9 +279,18 @@ export default function CityOperationalMapCanvas({
     };
     map.on('click', handleMapClick);
 
-    const handleMoveOrZoom = () => {
+    // Set up camera sync handlers
+    const onViewportChangeRef = useRef(onViewportChange);
+    onViewportChangeRef.current = onViewportChange;
+    const onCameraChangeRef = useRef(onCameraChange);
+    onCameraChangeRef.current = onCameraChange;
+
+    const handleMoveOrZoomForSync = () => {
       const currentZoom = map.getZoom();
       setZoomLevel(currentZoom);
+      const center = map.getCenter();
+
+      // Send viewport change for data fetching
       if (viewportTimerRef.current) {
         window.clearTimeout(viewportTimerRef.current);
       }
@@ -284,15 +304,28 @@ export default function CityOperationalMapCanvas({
         ].join(',');
         onViewportChangeRef.current?.({ bbox, zoom: currentZoom });
       }, 350);
+
+      // Send camera change to 3D viewer (debounced)
+      const now = Date.now();
+      if (now - lastCameraSync2D >= CAMERA_SYNC_DEBOUNCE_MS_2D) {
+        lastCameraSync2D = now;
+        onCameraChangeRef.current?.({
+          lat: center.lat,
+          lng: center.lng,
+          zoom: currentZoom,
+          heading: 0,
+          pitch: -58
+        });
+      }
     };
 
-    map.on('moveend', handleMoveOrZoom);
-    map.on('zoomend', handleMoveOrZoom);
+    map.on('moveend', handleMoveOrZoomForSync);
+    map.on('zoomend', handleMoveOrZoomForSync);
 
     return () => {
       if (viewportTimerRef.current) window.clearTimeout(viewportTimerRef.current);
-      map.off('moveend', handleMoveOrZoom);
-      map.off('zoomend', handleMoveOrZoom);
+      map.off('moveend', handleMoveOrZoomForSync);
+      map.off('zoomend', handleMoveOrZoomForSync);
       map.off('click');
       if (radarTileLayerRef.current) {
         map.removeLayer(radarTileLayerRef.current);
@@ -317,6 +350,17 @@ export default function CityOperationalMapCanvas({
       routeLayerRef.current = null;
     };
   }, []);
+
+  // Receive camera updates from 3D viewer and sync 2D map
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !cameraFrom2D) return;
+
+    const { lat, lng, zoom, heading = 0, pitch = -58 } = cameraFrom2D;
+    if (isValidWgs84Coordinate(lat, lng)) {
+      map.setView([lat, lng], zoom, { animate: true, duration: 1.0 });
+    }
+  }, [cameraFrom2D]);
 
   // Basemap switcher without recreating map instance
   useEffect(() => {
@@ -347,8 +391,8 @@ export default function CityOperationalMapCanvas({
       }
     }
     if (
-      isValidGeoCoordinate(city.minLat, city.minLng) &&
-      isValidGeoCoordinate(city.maxLat, city.maxLng)
+      isValidWgs84Coordinate(city.minLat, city.minLng) &&
+      isValidWgs84Coordinate(city.maxLat, city.maxLng)
     ) {
       map.fitBounds(
         [
@@ -359,7 +403,7 @@ export default function CityOperationalMapCanvas({
       );
       return;
     }
-    if (isValidGeoCoordinate(city.centerLat, city.centerLng)) {
+    if (isValidWgs84Coordinate(city.centerLat, city.centerLng)) {
       map.setView([city.centerLat!, city.centerLng!], city.jurisdictionType === 'campus' ? 16 : 13);
     }
   }, [mapData]);

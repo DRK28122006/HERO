@@ -1,28 +1,11 @@
-import { isValidGeoCoordinate } from './mapGeoUtils';
-
-const EARTH_RADIUS_METERS = 6_371_000;
+import { isValidWgs84Coordinate, haversineDistanceMeters } from './unifiedGeoUtils';
 
 /**
  * Pure straight-line Haversine geodesic distance in meters.
  * Always display with "straight-line" terminology; never present as travel time or road distance.
+ * Re-exported from unifiedGeoUtils for backward compatibility.
  */
-export function computeStraightLineMeters(
-  lat1: number,
-  lng1: number,
-  lat2: number,
-  lng2: number
-): number {
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(toRad(lat1)) *
-      Math.cos(toRad(lat2)) *
-      Math.sin(dLng / 2) *
-      Math.sin(dLng / 2);
-  return Math.round(EARTH_RADIUS_METERS * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))));
-}
+export { haversineDistanceMeters as computeStraightLineMeters } from './unifiedGeoUtils';
 
 export function formatStraightLineDistance(meters: number | null | undefined): string {
   if (typeof meters !== 'number' || !Number.isFinite(meters) || meters < 0) {
@@ -94,37 +77,19 @@ export function pointInPolygonRing(lng: number, lat: number, ring: number[][]): 
   return inside;
 }
 
+import { validateGeoJsonFeatureCollection } from './unifiedGeoUtils';
+
 export function validateFeatureCollectionSummary(raw: unknown): {
   valid: boolean;
   crs: string;
   validFeatureCount: number;
   invalidFeatureCount: number;
 } {
-  if (!raw || typeof raw !== 'object') {
-    return { valid: false, crs: 'unknown', validFeatureCount: 0, invalidFeatureCount: 0 };
-  }
-  const fc = raw as { type?: string; crs?: { properties?: { name?: string } }; features?: unknown[] };
-  if (fc.type !== 'FeatureCollection' || !Array.isArray(fc.features)) {
-    return { valid: false, crs: 'unknown', validFeatureCount: 0, invalidFeatureCount: 0 };
-  }
-  const crs = fc.crs?.properties?.name || 'EPSG:4326 (WGS84)';
-  let validFeatureCount = 0;
-  let invalidFeatureCount = 0;
-  for (const feat of fc.features) {
-    const f = feat as { type?: string; geometry?: { type?: string; coordinates?: any } };
-    if (!f || f.type !== 'Feature' || !f.geometry?.type || !f.geometry.coordinates) {
-      invalidFeatureCount += 1;
-      continue;
-    }
-    const g = f.geometry;
-    if (g.type === 'Point') {
-      if (isValidGeoCoordinate(g.coordinates?.[1], g.coordinates?.[0])) validFeatureCount += 1;
-      else invalidFeatureCount += 1;
-    } else if (g.type === 'LineString' || g.type === 'Polygon' || g.type === 'MultiPolygon') {
-      validFeatureCount += 1;
-    } else {
-      invalidFeatureCount += 1;
-    }
-  }
-  return { valid: validFeatureCount > 0, crs, validFeatureCount, invalidFeatureCount };
+  const result = validateGeoJsonFeatureCollection(raw);
+  return {
+    valid: result.valid,
+    crs: result.crs,
+    validFeatureCount: result.validFeatures.length,
+    invalidFeatureCount: result.rejectedFeatureCount
+  };
 }

@@ -38,7 +38,7 @@ import {
   formatTimestamp,
   urgencyBadgeClass
 } from '../cityStatusFormatters';
-import { formatLocationPrecisionLabel, isValidGeoCoordinate } from '../../../utils/mapGeoUtils';
+import { formatLocationPrecisionLabel, isValidWgs84Coordinate } from '../../../utils/unifiedGeoUtils';
 import {
   formatExposureStatusLabel,
   formatStraightLineDistance
@@ -404,7 +404,7 @@ export default function CityMapInspectorDrawer({
   };
 
   const activeFocusPoint: { lat: number; lng: number; label: string } | null =
-    selectedArea && isValidGeoCoordinate(selectedArea.lat, selectedArea.lng)
+    selectedArea && isValidWgs84Coordinate(selectedArea.lat, selectedArea.lng)
       ? { lat: selectedArea.lat, lng: selectedArea.lng, label: 'Selected Inspection Area' }
       : selection?.kind === 'incident' &&
           selection.item.hasValidCoordinates &&
@@ -415,7 +415,7 @@ export default function CityMapInspectorDrawer({
             lng: selection.item.locationLng,
             label: selection.item.referenceNumber || selection.item.title
           }
-        : isValidGeoCoordinate(mapData.city.centerLat, mapData.city.centerLng)
+        : isValidWgs84Coordinate(mapData.city.centerLat, mapData.city.centerLng)
           ? {
               lat: mapData.city.centerLat!,
               lng: mapData.city.centerLng!,
