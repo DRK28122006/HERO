@@ -120,21 +120,27 @@ export function getTacticalFacilitiesForDistrict(
   const lat = centerLat || matched?.centerLat || 16.7107;
   const lng = centerLng || matched?.centerLng || 81.0952;
 
-  if (name === 'Kakinada') {
-    return [
-      { id: 'kkd-hq', name: 'Kakinada District Collectorate EOC', kind: 'station', lat: 16.9891, lng: 82.2475, levels: 4, desc: 'Primary District Police & Disaster EOC', query: 'Collectorate' },
-      { id: 'kkd-thub', name: 'Technical Hub (T-Hub) Surampalem', kind: 'landmark', lat: 17.08725, lng: 82.0688, levels: 5, desc: 'Aditya University Command Innovation Building', query: 'Technical Hub' },
-      { id: 'kkd-cotton', name: 'Cotton Bhavan (Admin HQ)', kind: 'landmark', lat: 17.08799, lng: 82.06686, levels: 5, desc: 'Aditya University Central Admin Block', query: 'Cotton Bhavan' },
-      { id: 'kkd-shelter', name: 'JNTUK Disaster Relief Shelter', kind: 'shelter', lat: 16.9785, lng: 82.2415, levels: 3, desc: 'Emergency Cyclone Evacuation & Medical Base', query: 'JNTU' },
-    ];
-  }
+  // Check if we have authoritative facility data for this district
+  // Only Kakinada has fully verified real coordinates; other districts return
+  // a structured MOCK placeholder with explicit warnings so consumers
+  // never treat these as ground-truth positions.
+  const isKakinada = name === 'Kakinada';
 
-  return [
-    { id: `${name}-dpo`, name: `${name} District Police Office (DPO)`, kind: 'station', lat, lng, levels: 4, desc: `Superintendent of Police & ${name} Command Center` },
-    { id: `${name}-ps1`, name: `${name} I-Town Police Station`, kind: 'station', lat: lat + 0.0042, lng: lng - 0.0038, levels: 3, desc: 'Urban Quick Response Tactical Police Station' },
-    { id: `${name}-sh1`, name: `${name} Central Disaster Shelter`, kind: 'shelter', lat: lat - 0.0035, lng: lng + 0.0048, levels: 3, desc: 'APSDMA Heatwave & Cyclone Relief Shelter Facility' },
-    { id: `${name}-eoc`, name: `${name} Collectorate & EOC Building`, kind: 'landmark', lat: lat + 0.0021, lng: lng + 0.0031, levels: 5, desc: 'District Collectorate Multi-Storey Command Complex' },
+  const kakinadaFacilities: TacticalFacility3D[] = [
+    { id: 'kkd-hq', name: 'Kakinada District Collectorate EOC', kind: 'station', lat: 16.9891, lng: 82.2475, levels: 4, desc: 'Primary District Police & Disaster EOC (verified)', query: 'Collectorate' },
+    { id: 'kkd-thub', name: 'Technical Hub (T-Hub) Surampalem', kind: 'landmark', lat: 17.08725, lng: 82.0688, levels: 5, desc: 'Aditya University Command Innovation Building (verified)', query: 'Technical Hub' },
+    { id: 'kkd-cotton', name: 'Cotton Bhavan (Admin HQ)', kind: 'landmark', lat: 17.08799, lng: 82.06686, levels: 5, desc: 'Aditya University Central Admin Block (verified)', query: 'Cotton Bhavan' },
+    { id: 'kkd-shelter', name: 'JNTUK Disaster Relief Shelter', kind: 'shelter', lat: 16.9785, lng: 82.2415, levels: 3, desc: 'Emergency Cyclone Evacuation & Medical Base (verified)', query: 'JNTU' },
   ];
+
+  const mockFacilities: TacticalFacility3D[] = [
+    { id: `${name}-dpo`, name: `${name} District Police Office (DPO) — MOCK`, kind: 'station', lat, lng, levels: 4, desc: `⚠ MOCK COORDINATE — Superintendent of Police & ${name} Command Center (real position unknown)`, query: undefined },
+    { id: `${name}-ps1`, name: `${name} I-Town Police Station — MOCK`, kind: 'station', lat: lat + 0.0042, lng: lng - 0.0038, levels: 3, desc: '⚠ MOCK COORDINATE — Urban Quick Response Tactical Police Station (real position unknown)', query: undefined },
+    { id: `${name}-sh1`, name: `${name} Central Disaster Shelter — MOCK`, kind: 'shelter', lat: lat - 0.0035, lng: lng + 0.0048, levels: 3, desc: '⚠ MOCK COORDINATE — APSDMA Heatwave & Cyclone Relief Shelter Facility (real position unknown)', query: undefined },
+    { id: `${name}-eoc`, name: `${name} Collectorate & EOC Building — MOCK`, kind: 'landmark', lat: lat + 0.0021, lng: lng + 0.0031, levels: 5, desc: '⚠ MOCK COORDINATE — District Collectorate Multi-Storey Command Complex (real position unknown)', query: undefined },
+  ];
+
+  return isKakinada ? kakinadaFacilities : mockFacilities;
 }
 
 export function matchApDistrictByCoords(lat?: number | null, lng?: number | null): ApDistrictMeta | null {

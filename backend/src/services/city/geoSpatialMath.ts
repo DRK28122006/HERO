@@ -31,13 +31,9 @@ export function haversineDistanceMeters(
   return EARTH_RADIUS_METERS * c;
 }
 
-export function isValidWgs84Coord(lat: unknown, lng: unknown): boolean {
-  if (typeof lat !== 'number' || typeof lng !== 'number') return false;
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
-  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return false;
-  if (Math.abs(lat) < 0.0001 && Math.abs(lng) < 0.0001) return false;
-  return true;
-}
+// Re-export unified validation function for backward compatibility
+export { isValidWgs84Coordinate } from '../../utils/geoValidation';
+import { isValidWgs84Coordinate } from '../../utils/geoValidation';
 
 export function pointInRing(lng: number, lat: number, ring: number[][]): boolean {
   if (!Array.isArray(ring) || ring.length < 3) return false;
@@ -173,7 +169,7 @@ export function classifyHazardExposure(
   geometry: { type?: string; coordinates?: unknown },
   nearThresholdMeters = 500
 ): { status: HazardExposureStatus; distanceToBoundaryMeters: number | null } {
-  if (!isValidWgs84Coord(lat, lng)) {
+  if (!isValidWgs84Coordinate(lat, lng)) {
     return { status: 'unknown_no_coordinates', distanceToBoundaryMeters: null };
   }
   const safeLat = lat as number;
@@ -245,13 +241,13 @@ export function validateGeoJsonFeatureCollection(raw: unknown): {
 
 function validateGeometryCoords(type: string, coords: any): boolean {
   if (type === 'Point') {
-    return Array.isArray(coords) && coords.length >= 2 && isValidWgs84Coord(coords[1], coords[0]);
+    return Array.isArray(coords) && coords.length >= 2 && isValidWgs84Coordinate(coords[1], coords[0]);
   }
   if (type === 'LineString') {
     return (
       Array.isArray(coords) &&
       coords.length >= 2 &&
-      coords.every((pt: any) => Array.isArray(pt) && isValidWgs84Coord(pt[1], pt[0]))
+      coords.every((pt: any) => Array.isArray(pt) && isValidWgs84Coordinate(pt[1], pt[0]))
     );
   }
   if (type === 'Polygon') {
@@ -260,7 +256,7 @@ function validateGeometryCoords(type: string, coords: any): boolean {
       coords.length >= 1 &&
       Array.isArray(coords[0]) &&
       coords[0].length >= 4 &&
-      coords[0].every((pt: any) => Array.isArray(pt) && isValidWgs84Coord(pt[1], pt[0]))
+      coords[0].every((pt: any) => Array.isArray(pt) && isValidWgs84Coordinate(pt[1], pt[0]))
     );
   }
   if (type === 'MultiPolygon') {

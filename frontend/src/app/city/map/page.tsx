@@ -30,7 +30,7 @@ import {
   ComputedRouteResult,
   computeRescueRoute
 } from '../../../utils/offlineMapUtils';
-import { isValidGeoCoordinate } from '../../../utils/mapGeoUtils';
+import { isValidWgs84Coordinate } from '../../../utils/unifiedGeoUtils';
 
 export default function CityMapPage() {
   const { user, token, isForcedOffline } = useAuth();
@@ -89,6 +89,15 @@ export default function CityMapPage() {
     lng: number;
     zoom?: number;
     key: number;
+  } | null>(null);
+
+  // 2D/3D Camera synchronization state
+  const [cameraFrom3D, setCameraFrom3D] = useState<{
+    lat: number;
+    lng: number;
+    zoom: number;
+    heading?: number;
+    pitch?: number;
   } | null>(null);
 
   const [activeRoute, setActiveRoute] = useState<{
@@ -340,7 +349,7 @@ export default function CityMapPage() {
         mapData.stations.find((s) => s.hasValidCoordinates);
       if (station && station.lat != null && station.lng != null) {
         origin = [station.lat, station.lng];
-      } else if (isValidGeoCoordinate(mapData.city.centerLat, mapData.city.centerLng)) {
+      } else if (isValidWgs84Coordinate(mapData.city.centerLat, mapData.city.centerLng)) {
         origin = [mapData.city.centerLat!, mapData.city.centerLng!];
       }
     }
@@ -572,6 +581,8 @@ export default function CityMapPage() {
             onViewportChange={handleViewportChange}
             focusRequest={focusRequest}
             isOffline={!isOnline}
+            onCameraChange={useCallback((cam: { lat: number; lng: number; zoom: number; heading?: number; pitch?: number }) => setCameraFrom3D(cam), [])}
+            cameraFrom2D={cameraFrom3D}
           />
         </div>
 
