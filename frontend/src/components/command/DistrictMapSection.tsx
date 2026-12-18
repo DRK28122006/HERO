@@ -220,8 +220,6 @@ export function DistrictMapSection({
             onSelectIncident={onSelectIncidentId}
             onInspectIn3D={onInspectIn3D}
             isCommandCenter
-            onCameraChange={useCallback((cam: { lat: number; lng: number; zoom: number; heading?: number; pitch?: number }) => setCameraFrom3D(cam), [])}
-            cameraFrom2D={cameraFrom3D}
           />
         </div>
       ) : (
@@ -242,8 +240,6 @@ export function DistrictMapSection({
                 onSelectIncidentId(sel.id);
               }
             }}
-            onCameraChange={useCallback((cam: { lat: number; lng: number; zoom: number; heading?: number; pitch?: number }) => setCameraFrom3D(cam), [])}
-            cameraFrom2D={cameraFrom3D}
           />
         </div>
       )}

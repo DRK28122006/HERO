@@ -96,9 +96,6 @@ interface RealLeafletMapProps {
     originLng?: number | null;
     originLabel?: string | null;
   } | null;
-  // 2D/3D Camera synchronization
-  onCameraChange?: (camera: { lat: number; lng: number; zoom: number; heading?: number; pitch?: number }) => void;
-  cameraFrom2D?: { lat: number; lng: number; zoom: number; heading?: number; pitch?: number } | null;
 }
 
 export default function RealLeafletMap({
@@ -128,9 +125,6 @@ export default function RealLeafletMap({
   isExpandable = false,
   showOfflineDownload = false,
   navigationTarget = null,
-  // 2D/3D Camera synchronization
-  onCameraChange,
-  cameraFrom2D
 }: RealLeafletMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -140,10 +134,6 @@ export default function RealLeafletMap({
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const markerGroupRef = useRef<L.LayerGroup | null>(null);
   const hasCenteredRef = useRef<boolean>(false);
-
-  // Camera sync debouncing for 2D/3D synchronization
-  const lastCameraSyncRef = useRef<number>(0);
-  const CAMERA_SYNC_DEBOUNCE_MS = 300;
 
   const [basemap, setBasemap] = useState<BasemapKind>(defaultBasemap);
   const [apGeoJson, setApGeoJson] = useState<GeoJSON.GeoJsonObject | null>(null);
@@ -262,28 +252,6 @@ export default function RealLeafletMap({
     markerGroupRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
-    // Set up camera sync handlers for 2D/3D synchronization
-    const handleMapMoveOrZoom = () => {
-      const currentMap = mapRef.current;
-      if (!currentMap) return;
-      const center = currentMap.getCenter();
-      const currentZoom = currentMap.getZoom();
-      const now = Date.now();
-      if (now - lastCameraSyncRef.current >= CAMERA_SYNC_DEBOUNCE_MS) {
-        lastCameraSyncRef.current = now;
-        onCameraChange?.({
-          lat: center.lat,
-          lng: center.lng,
-          zoom: currentZoom,
-          heading: 0,
-          pitch: -58
-        });
-      }
-    };
-
-    map.on('moveend', handleMapMoveOrZoom);
-    map.on('zoomend', handleMapMoveOrZoom);
-
     if (!strictRealCoordinates) {
       landmarks.forEach(lm => {
         const hqIcon = L.divIcon({
@@ -323,25 +291,12 @@ export default function RealLeafletMap({
 
     return () => {
       if (mapRef.current) {
-        mapRef.current.off('moveend', handleMapMoveOrZoom);
-        mapRef.current.off('zoomend', handleMapMoveOrZoom);
         mapRef.current.remove();
         mapRef.current = null;
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Receive camera updates from 3D viewer and sync 2D map
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !cameraFrom2D) return;
-
-    const { lat, lng, zoom, heading = 0, pitch = -58 } = cameraFrom2D;
-    if (isValidWgs84Coordinate(lat, lng)) {
-      map.setView([lat, lng], zoom, { animate: true, duration: 1.0 });
-    }
-  }, [cameraFrom2D]);
 
   // Swap basemap when user selects a different layer
   useEffect(() => {
