@@ -22,8 +22,9 @@ export async function initCesiumViewer(containerId, onCoordUpdate) {
     vrButton: false,
     scene3DOnly: false,
     shouldAnimate: true,
-    requestRenderMode: false,
-    maximumScreenSpaceError: 2
+    requestRenderMode: true,
+    maximumRenderTimeChange: Infinity,
+    maximumScreenSpaceError: 6
   });
 
   // Enable HDR and atmospheric lighting
@@ -36,11 +37,10 @@ export async function initCesiumViewer(containerId, onCoordUpdate) {
   viewer.scene.screenSpaceCameraController.minimumZoomDistance = 80;
   viewer.scene.screenSpaceCameraController.maximumZoomDistance = 900000;
 
-  // Setup Base Satellite Imagery
-  await setupImageryLayers(viewer);
-
-  // Setup Terrain
-  await setupTerrain(viewer);
+  // Imagery/terrain stream in without blocking first frame.
+  setupImageryLayers(viewer).then(() => viewer.scene.requestRender()).catch(() => {});
+  setupTerrain(viewer).then(() => viewer.scene.requestRender()).catch(() => {});
+  viewer.camera.changed.addEventListener(() => viewer.scene.requestRender());
 
   // Set initial camera to Aditya Surampalem 3D Campus view
   const campus = MAP_CONFIG.camera.adityaCampus;

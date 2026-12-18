@@ -138,7 +138,7 @@ function computeFeatureBBox(geometry) {
 function getHeatColor(tmax, isHighlighted) {
   if (isHighlighted) {
     return {
-      fill: Cesium.Color.fromCssColorString('#0ea5e9').withAlpha(0.28),
+      fill: Cesium.Color.fromCssColorString('#0ea5e9').withAlpha(0.12),
       outline: Cesium.Color.fromCssColorString('#38bdf8').withAlpha(0.95),
       width: 3.5
     };
@@ -224,8 +224,7 @@ export async function renderAPDistrictsLayer(viewer, options = {}) {
         name: distName,
         polygon: {
           hierarchy: Cesium.Cartesian3.fromDegreesArray(flat),
-          height: isHighlighted ? 18 : 2,
-          extrudedHeight: isHighlighted ? 65 : undefined,
+          height: 2,
           material: style.fill,
           outline: true,
           outlineColor: style.outline,

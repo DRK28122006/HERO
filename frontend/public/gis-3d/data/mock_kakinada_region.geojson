@@ -1,0 +1,432 @@
+{
+  "type": "FeatureCollection",
+  "name": "mock_kakinada_region",
+  "properties": {
+    "data_status": "mock",
+    "official": false
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              82.2,
+              16.92
+            ],
+            [
+              82.32,
+              16.92
+            ],
+            [
+              82.32,
+              17.02
+            ],
+            [
+              82.2,
+              17.02
+            ],
+            [
+              82.2,
+              16.92
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "data_status": "mock",
+        "official": false,
+        "region_id": "kakinada",
+        "kind": "mock_boundary",
+        "name": "Kakinada mock region boundary",
+        "source": "HERO demo mock, not official"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              82.26,
+              16.92
+            ],
+            [
+              82.32,
+              16.92
+            ],
+            [
+              82.32,
+              16.98
+            ],
+            [
+              82.26,
+              16.98
+            ],
+            [
+              82.26,
+              16.92
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "data_status": "mock",
+        "official": false,
+        "region_id": "kakinada",
+        "kind": "mock_zone",
+        "name": "Mock Zone A - Port/Coast",
+        "source": "HERO demo mock, not official"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              82.2,
+              16.92
+            ],
+            [
+              82.26,
+              16.92
+            ],
+            [
+              82.26,
+              16.98
+            ],
+            [
+              82.2,
+              16.98
+            ],
+            [
+              82.2,
+              16.92
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "data_status": "mock",
+        "official": false,
+        "region_id": "kakinada",
+        "kind": "mock_zone",
+        "name": "Mock Zone B - City Centre",
+        "source": "HERO demo mock, not official"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              82.2,
+              16.98
+            ],
+            [
+              82.32,
+              16.98
+            ],
+            [
+              82.32,
+              17.02
+            ],
+            [
+              82.2,
+              17.02
+            ],
+            [
+              82.2,
+              16.98
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "data_status": "mock",
+        "official": false,
+        "region_id": "kakinada",
+        "kind": "mock_zone",
+        "name": "Mock Zone C - North",
+        "source": "HERO demo mock, not official"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              82.27,
+              16.92
+            ],
+            [
+              82.32,
+              16.92
+            ],
+            [
+              82.32,
+              17.02
+            ],
+            [
+              82.27,
+              17.02
+            ],
+            [
+              82.27,
+              16.92
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "data_status": "mock",
+        "official": false,
+        "region_id": "kakinada",
+        "kind": "mock_hazard",
+        "name": "Mock coastal flood-risk buffer (demo only)",
+        "source": "HERO demo mock, not official"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.247,
+          16.989
+        ]
+      },
+      "properties": {
+        "data_status": "mock",
+        "official": false,
+        "region_id": "kakinada",
+        "kind": "mock_command",
+        "name": "Mock district command node",
+        "source": "HERO demo mock, not official"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.235,
+          16.965
+        ]
+      },
+      "properties": {
+        "data_status": "mock",
+        "official": false,
+        "region_id": "kakinada",
+        "kind": "mock_shelter",
+        "name": "Mock shelter A",
+        "source": "HERO demo mock, not official"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.255,
+          16.985
+        ]
+      },
+      "properties": {
+        "data_status": "mock",
+        "official": false,
+        "region_id": "kakinada",
+        "kind": "mock_shelter",
+        "name": "Mock shelter B",
+        "source": "HERO demo mock, not official"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.225,
+          16.995
+        ]
+      },
+      "properties": {
+        "data_status": "mock",
+        "official": false,
+        "region_id": "kakinada",
+        "kind": "mock_shelter",
+        "name": "Mock shelter C",
+        "source": "HERO demo mock, not official"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.24,
+          16.975
+        ]
+      },
+      "properties": {
+        "data_status": "mock",
+        "official": false,
+        "region_id": "kakinada",
+        "kind": "mock_assembly",
+        "name": "Mock assembly point 1",
+        "source": "HERO demo mock, not official"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.26,
+          16.96
+        ]
+      },
+      "properties": {
+        "data_status": "mock",
+        "official": false,
+        "region_id": "kakinada",
+        "kind": "mock_assembly",
+        "name": "Mock assembly point 2",
+        "source": "HERO demo mock, not official"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.25,
+          16.98
+        ]
+      },
+      "properties": {
+        "data_status": "mock",
+        "official": false,
+        "region_id": "kakinada",
+        "kind": "mock_medical",
+        "name": "Mock medical point",
+        "source": "HERO demo mock, not official"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.23,
+          16.98
+        ]
+      },
+      "properties": {
+        "data_status": "mock",
+        "official": false,
+        "region_id": "kakinada",
+        "kind": "mock_water",
+        "name": "Mock water point",
+        "source": "HERO demo mock, not official"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            82.285,
+            16.96
+          ],
+          [
+            82.26,
+            16.96
+          ],
+          [
+            82.24,
+            16.975
+          ],
+          [
+            82.235,
+            16.965
+          ]
+        ]
+      },
+      "properties": {
+        "data_status": "mock",
+        "official": false,
+        "region_id": "kakinada",
+        "kind": "mock_route",
+        "name": "Mock evacuation route 1",
+        "source": "HERO demo mock, not official"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            82.29,
+            16.99
+          ],
+          [
+            82.255,
+            16.985
+          ],
+          [
+            82.225,
+            16.995
+          ]
+        ]
+      },
+      "properties": {
+        "data_status": "mock",
+        "official": false,
+        "region_id": "kakinada",
+        "kind": "mock_route",
+        "name": "Mock evacuation route 2",
+        "source": "HERO demo mock, not official"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            82.247,
+            16.989
+          ],
+          [
+            82.24,
+            16.975
+          ],
+          [
+            82.22,
+            16.95
+          ]
+        ]
+      },
+      "properties": {
+        "data_status": "mock",
+        "official": false,
+        "region_id": "kakinada",
+        "kind": "mock_route",
+        "name": "Mock evacuation route 3",
+        "source": "HERO demo mock, not official"
+      }
+    }
+  ]
+}

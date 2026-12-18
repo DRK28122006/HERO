@@ -23,7 +23,7 @@ export async function setupImageryLayers(viewer) {
         'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer',
         { enablePickFeatures: false }
       ),
-      4000,
+      1200,
       'Esri World Imagery'
     );
     activeImageryLayer = viewer.imageryLayers.addImageryProvider(provider);
@@ -54,7 +54,7 @@ export async function switchImageryProvider(viewer, type) {
           'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer',
           { enablePickFeatures: false }
         ),
-        5000,
+        2000,
         'Esri World Imagery'
       );
       activeImageryLayer = viewer.imageryLayers.addImageryProvider(provider);

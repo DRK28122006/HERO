@@ -5,28 +5,31 @@
 
 import { initCesiumViewer } from './cesium.js';
 import * as Cesium from 'cesium';
-import {
-  loadUnifiedBuildings,
-  loadUnifiedRoads,
-  loadWaterBodies
+import { 
+  loadUnifiedBuildings, 
+  loadUnifiedRoads, 
+  loadWaterBodies 
 } from './services/osmService.js';
-import {
+import { 
   initBuildingsLayer,
-  createBuildingsLayer,
-  setBuildingsVisibility,
+  createBuildingsLayer, 
+  setBuildingsVisibility, 
   clearBuildingSelection,
+  isBuildingEntity,
+  setBuildingsZone,
   selectBuilding,
   findOrCreateInspectableBuilding,
   setFloorSlice
 } from './layers/buildingsLayer.js';
 import { createRoadsLayer, setRoadsVisibility } from './layers/roadsLayer.js';
-import {
-  createTransitLayers,
-  setRailwaysVisibility,
-  setBusStandsVisibility,
-  setHospitalsVisibility
+import { 
+  createTransitLayers, 
+  setRailwaysVisibility, 
+  setBusStandsVisibility, 
+  setHospitalsVisibility 
 } from './layers/transitLayer.js';
-import { createWaterLayer } from './layers/waterLayer.js';
+import { createWaterLayer, setWaterVisibility } from './layers/waterLayer.js';
+import { createMockRegionLayer, setMockRegionVisibility } from './layers/mockRegionLayer.js';
 import { switchImageryProvider, setImageryVisibility } from './layers/imageryLayer.js';
 import {
   renderAPDistrictsLayer,
@@ -41,20 +44,16 @@ import { initLevelSelector } from './components/levelSelector.js';
 import { initSearchPanel } from './components/searchPanel.js';
 import { initMapControls } from './components/mapControls.js';
 
-import {
-  flyToAdityaCampus,
-  flyToRegionalCorridor,
-  flyToKakinadaCity,
-  flyToGlobeView,
+import { 
+  flyToAdityaCampus, 
+  flyToRegionalCorridor, 
+  flyToKakinadaCity, 
+  flyToGlobeView, 
   flyToAndhraPradesh,
-  flyToTarget,
-  toggle2D3D,
+  flyToTarget, 
+  toggle2D3D, 
   } from './utils/cameraUtils.js';
 import { formatCoordinate, formatAltitude } from './utils/geoUtils.js';
-
-// Camera sync debouncing
-let lastCameraSync = 0;
-const CAMERA_SYNC_DEBOUNCE_MS = 500;
 
 let viewer = null;
 
@@ -134,9 +133,12 @@ async function startApplication() {
     let latestHeroDistricts = [];
     if (loadingText) loadingText.textContent = 'Loading Andhra Pradesh 28-District Grid...';
     if (loadingSub) loadingSub.textContent = 'Mapping district boundaries & thermal telemetry...';
-    await renderAPDistrictsLayer(viewer, { visible: true }).catch(err => {
+    // Campus is the default region: district fill/picking stays hidden
+    // until State/District mode, and loading it must not block first frame.
+    renderAPDistrictsLayer(viewer, { visible: false }).catch(err => {
       console.warn('AP districts layer load warning:', err);
     });
+    createMockRegionLayer(viewer).then(() => setMockRegionVisibility(true)).catch(() => {});
 
     // 5. Kick off regional 3,418-building & road datasets asynchronously in the background
     // so the interactive 3D globe & district map appear immediately without stalling!
@@ -161,6 +163,7 @@ async function startApplication() {
         if (bottomBuildingBadge) {
           bottomBuildingBadge.textContent = `${bCount.toLocaleString()} 3D buildings`;
         }
+        viewer.scene.requestRender();
       } catch (bgErr) {
         console.warn('Background GIS dataset load warning:', bgErr);
       }
@@ -185,11 +188,41 @@ async function startApplication() {
       flyToTarget(viewer, target.longitude, target.latitude, 220);
     });
 
-    // 11. Initialize Bottom Floating Map Controls
+    // 11. Bottom region bar: camera + layers + picking change together.
+    let activeRegion = 'aditya';
+    const applyRegion = (region) => {
+      activeRegion = region;
+      clearBuildingSelection();
+      if (region === 'state') {
+        setAPDistrictsVisibility(true);
+        setBuildingsZone('all');
+        setWaterVisibility(false);
+        setMockRegionVisibility(false);
+        flyToAndhraPradesh(viewer, 1.2);
+      } else if (region === 'district') {
+        setAPDistrictsVisibility(true);
+        setBuildingsZone('all');
+        setWaterVisibility(false);
+        setMockRegionVisibility(false);
+        flyToRegionalCorridor(viewer, 1.2);
+      } else if (region === 'kakinada') {
+        setAPDistrictsVisibility(false);
+        setBuildingsZone('kakinada');
+        setWaterVisibility(false); // coarse water polygons stay off by default
+        setMockRegionVisibility(false);
+        flyToKakinadaCity(viewer);
+      } else {
+        setAPDistrictsVisibility(false);
+        setBuildingsZone('aditya');
+        setWaterVisibility(false);
+        setMockRegionVisibility(true);
+        flyToAdityaCampus(viewer);
+      }
+      viewer.scene.requestRender();
+    };
     const controlsContainer = document.getElementById('floating-controls-container');
     initMapControls(controlsContainer, {
-      onCampusView: () => flyToAdityaCampus(viewer),
-      onKakinadaView: () => flyToKakinadaCity(viewer),
+      onRegionChange: applyRegion,
       onToggle2D: (is2D) => toggle2D3D(viewer, is2D)
     });
 
@@ -211,41 +244,20 @@ async function startApplication() {
       }
     };
 
-    // Send camera changes to parent for 2D/3D sync
-    const sendCameraToParent = () => {
-      const now = Date.now();
-      if (now - lastCameraSync < CAMERA_SYNC_DEBOUNCE_MS) return;
-      lastCameraSync = now;
-
-      const carto = viewer.camera.positionCartographic;
-      const lat = Cesium.Math.toDegrees(carto.latitude);
-      const lng = Cesium.Math.toDegrees(carto.longitude);
-      const altitude = carto.height;
-      const heading = Cesium.Math.toDegrees(viewer.camera.heading);
-      const pitch = Cesium.Math.toDegrees(viewer.camera.pitch);
-
-      // Convert altitude to approximate Leaflet zoom
-      const zoom = Math.max(0, Math.min(19, Math.round(Math.log2(591657550 / altitude))));
-
-      postToParent({
-        type: 'HERO_CAMERA_CHANGED',
-        payload: { lat, lng, zoom, heading, pitch, altitude }
-      });
-    };
-
-    // Listen for camera changes
-    viewer.camera.changed.addEventListener(sendCameraToParent);
-
     // Handle clicks on HERO tactical pins and AP District pins/boundaries
     const heroClickHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
     heroClickHandler.setInputAction((movement) => {
       const picked = viewer.scene.pick(movement.position);
-      if (!Cesium.defined(picked) || !picked.id || !picked.id.properties) return;
+      if (!Cesium.defined(picked) || !picked.id) return;
+      // Priority 1: buildings/detail. Never let a building click fall
+      // through to district focus (the sudden zoom-out bug).
+      if (isBuildingEntity(picked.id)) return;
+      if (!picked.id.properties) return;
       const props = picked.id.properties;
       const kind = props.kind?.getValue?.();
       const heroKind = props.heroKind?.getValue?.();
 
-      if (kind === 'ap_district') {
+      if (kind === 'ap_district' && (activeRegion === 'state' || activeRegion === 'district')) {
         const distName = props.district?.getValue?.();
         const centerLat = props.centerLat?.getValue?.();
         const centerLng = props.centerLng?.getValue?.();
@@ -287,6 +299,8 @@ async function startApplication() {
       if (!type) return;
 
       if (type === 'HERO_SHOW_STATE_AP') {
+        activeRegion = 'state';
+        setMockRegionVisibility(false);
         clearBuildingSelection();
         setAPDistrictsVisibility(true);
         if (payload?.districts) latestHeroDistricts = payload.districts;
@@ -299,6 +313,8 @@ async function startApplication() {
           flyToAndhraPradesh(viewer, 1.5);
         }
       } else if (type === 'HERO_SELECT_DISTRICT') {
+        activeRegion = 'district';
+        setMockRegionVisibility(false);
         setAPDistrictsVisibility(true);
         const distQuery = payload?.name || payload?.code || '';
         const coords =
@@ -311,16 +327,13 @@ async function startApplication() {
           await renderAPDistrictsLayer(viewer, {
             highlightName: payload?.district?.name || null,
             heroDistricts: latestHeroDistricts,
-            visible: true
+            visible: activeRegion === 'state' || activeRegion === 'district'
           });
         }
         await syncHeroEntitiesLayer(viewer, payload || {});
       } else if (type === 'HERO_FLY_TO') {
         const lat = payload?.lat;
         const lng = payload?.lng;
-        const heading = payload?.heading ?? 0;
-        const pitch = payload?.pitch ?? -58;
-        const duration = payload?.duration ?? 1.5;
         if (payload?.districtName) {
           await renderAPDistrictsLayer(viewer, {
             highlightName: payload.districtName,
@@ -343,11 +356,13 @@ async function startApplication() {
             floor: payload?.floor || 'all'
           });
           if (!building && typeof lat === 'number' && typeof lng === 'number') {
-            flyToTarget(viewer, lng, lat, payload?.altitude || 350, duration, heading, pitch);
+            flyToTarget(viewer, lng, lat, payload?.altitude || 350, 1.5);
           }
         } else if (typeof lat === 'number' && typeof lng === 'number') {
-          flyToTarget(viewer, lng, lat, payload?.altitude || 550, duration, heading, pitch);
+          flyToTarget(viewer, lng, lat, payload?.altitude || 550, 1.5);
         }
+      } else if (type === 'HERO_SET_REGION') {
+        if (payload?.region) applyRegion(payload.region);
       } else if (type === 'HERO_SET_FLOOR') {
         if (payload?.floor) {
           setFloorSlice(String(payload.floor));
@@ -423,9 +438,6 @@ async function startApplication() {
         window.location.origin
       );
     }
-  } finally {
-    // Clean up camera listener on unload/error
-    viewer?.camera.changed.removeEventListener(sendCameraToParent);
   }
 }
 

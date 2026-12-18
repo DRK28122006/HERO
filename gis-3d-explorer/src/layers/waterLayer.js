@@ -28,8 +28,8 @@ export async function createWaterLayer(viewer, geojsonData) {
         name: props.name || 'Water Body',
         polygon: {
           hierarchy: Cesium.Cartesian3.fromDegreesArray(flatCoords),
-          material: Cesium.Color.fromCssColorString('#0077b6').withAlpha(0.6),
-          classificationType: Cesium.ClassificationType.BOTH
+          material: Cesium.Color.fromCssColorString('#0077b6').withAlpha(0.35),
+          classificationType: Cesium.ClassificationType.TERRAIN
         },
         properties: new Cesium.PropertyBag(props)
       });
@@ -58,6 +58,7 @@ export async function createWaterLayer(viewer, geojsonData) {
     }
   });
 
+  waterDataSource.show = false; // coarse hand-drawn polygons: off by default
   await viewer.dataSources.add(waterDataSource);
   console.log(`Rendered ${waterDataSource.entities.values.length} water features`);
   return waterDataSource;

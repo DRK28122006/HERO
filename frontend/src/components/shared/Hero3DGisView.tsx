@@ -53,12 +53,9 @@ interface Hero3DGisViewProps {
   temperatureText?: string | null;
   isNetworkOnline?: boolean;
   className?: string;
-  // 2D/3D Camera synchronization
-  onCameraChange?: (camera: { lat: number; lng: number; zoom: number; heading?: number; pitch?: number }) => void;
-  cameraFrom2D?: { lat: number; lng: number; zoom: number; heading?: number; pitch?: number } | null;
 }
 
-export const Hero3DGisView = ({
+export const Hero3DGisView: React.FC<Hero3DGisViewProps> = ({
   mode,
   districtName,
   districtCode,
@@ -75,10 +72,8 @@ export const Hero3DGisView = ({
   liveTemperatures,
   temperatureText = null,
   isNetworkOnline = true,
-  className = '',
-  onCameraChange,
-  cameraFrom2D
-}: Hero3DGisViewProps) => {
+  className = ''
+}) => {
   const workspaceRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [isReady, setIsReady] = useState(false);
@@ -90,6 +85,7 @@ export const Hero3DGisView = ({
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
   const [activeShortcutId, setActiveShortcutId] = useState<string>('root');
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const lastCameraKeyRef = useRef<string>('');
 
   const handleRetryViewer = React.useCallback(() => {
     setIsReady(false);
@@ -165,15 +161,12 @@ export const Hero3DGisView = ({
         if (payload?.name) setSelectedLabel(payload.name);
         if (payload?.id) setActiveShortcutId(String(payload.id));
         onEntitySelectedFrom3D?.(payload);
-      } else if (type === 'HERO_CAMERA_CHANGED') {
-        // Receive camera changes from 3D viewer
-        onCameraChange?.(payload);
       }
     };
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [onEntitySelectedFrom3D, onCameraChange]);
+  }, [onEntitySelectedFrom3D]);
 
   // Handshake: ping the viewer until it answers READY, so a READY
   // posted before this listener registered is not lost forever.
@@ -215,6 +208,11 @@ export const Hero3DGisView = ({
   // Fly camera on state/district change via postMessage without reloading the iframe
   useEffect(() => {
     if (!isReady) return;
+    // Guard: identical state/district target must not re-fly (e.g. after a
+    // building click rerenders with a fresh districts array identity).
+    const cameraKey = `${mode}|${districtName || ''}|${districtCode || ''}|${centerLat ?? ''}|${centerLng ?? ''}`;
+    if (lastCameraKeyRef.current === cameraKey) return;
+    lastCameraKeyRef.current = cameraKey;
     if (mode === 'state' && !districtName) {
       postTo3DGis({
         type: 'HERO_SHOW_STATE_AP',
@@ -232,7 +230,7 @@ export const Hero3DGisView = ({
         }
       });
     }
-  }, [isReady, mode, districtName, districtCode, centerLat, centerLng, postTo3DGis, districts]);
+  }, [isReady, mode, districtName, districtCode, centerLat, centerLng, postTo3DGis]);
 
   // Trigger camera fly-to + vertical inspection when external pendingFlyTo target updates
   useEffect(() => {
@@ -258,26 +256,6 @@ export const Hero3DGisView = ({
       }
     });
   };
-
-  // Sync camera from 2D map to 3D viewer
-  useEffect(() => {
-    if (!isReady || !cameraFrom2D) return;
-    const { lat, lng, zoom, heading = 0, pitch = -58 } = cameraFrom2D;
-    // Convert Leaflet zoom (0-19) to Cesium altitude
-    // Rough approximation: altitude = 591657550 * 2^(-zoom)
-    const altitude = Math.max(500, 591657550 * Math.pow(2, -zoom));
-    postTo3DGis({
-      type: 'HERO_FLY_TO',
-      payload: {
-        lat,
-        lng,
-        altitude,
-        heading,
-        pitch,
-        duration: 1.0
-      }
-    });
-  }, [isReady, cameraFrom2D, postTo3DGis]);
 
   const handleResetDistrictView = () => {
     setSelectedLabel(null);

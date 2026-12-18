@@ -18,7 +18,8 @@ let originalOutlineColor = null;
 let showOutlines = true;
 let isExtruded = true;
 let currentStyleMode = 'schematic'; // 'schematic' or 'photoreal'
-let currentAlpha = 0.88;
+let currentAlpha = 1.0;
+let activeZone = 'aditya'; // 'aditya' | 'kakinada' | 'all'
 let buildingEntitiesMap = new Map();
 let onBuildingSelectedCallback = null;
 let viewerInstance = null;
@@ -64,10 +65,18 @@ export async function createBuildingsLayer(viewer, geojsonData, onSelectCallback
   buildingsDataSource.entities.suspendEvents();
   labelsDataSource.entities.suspendEvents();
 
-  features.forEach((feature, index) => {
-    if (!feature.geometry || feature.geometry.type !== 'Polygon') return;
+  for (let index = 0; index < features.length; index += 1) {
+    const feature = features[index];
+    if (index > 0 && index % 250 === 0) {
+      buildingsDataSource.entities.resumeEvents();
+      labelsDataSource.entities.resumeEvents();
+      await new Promise(r => requestAnimationFrame(r));
+      buildingsDataSource.entities.suspendEvents();
+      labelsDataSource.entities.suspendEvents();
+    }
+    if (!feature.geometry || feature.geometry.type !== 'Polygon') continue;
     const ring = feature.geometry.coordinates[0];
-    if (!ring || ring.length < 3) return;
+    if (!ring || ring.length < 3) continue;
 
     const flatCoords = [];
     for (const pt of ring) {
@@ -75,9 +84,10 @@ export async function createBuildingsLayer(viewer, geojsonData, onSelectCallback
     }
 
     const props = feature.properties || {};
-    const height = typeof props.height === 'number' && props.height > 0 ? props.height : 14.0;
+    const height = typeof props.height === 'number' && props.height > 0 ? Math.min(props.height, 60) : 7.0;
     const centroid = props.centroid || calculatePolygonCentroid(feature.geometry.coordinates);
     const area = calculatePolygonArea(ring);
+    if (area > 20000) continue; // giant merged slabs are data errors, not buildings
     const levels = props.levels || Math.max(1, Math.round(height / 3.5));
 
     // Facade color palette matching Image 1, 2, 3, 4
@@ -100,19 +110,19 @@ export async function createBuildingsLayer(viewer, geojsonData, onSelectCallback
     const outlineColor = Cesium.Color.fromCssColorString(outlineColorHex).withAlpha(0.9);
 
     const entityId = `building-${props.id || 'f'}-${index}`;
-    if (buildingsDataSource.entities.getById(entityId)) return;
+    if (buildingsDataSource.entities.getById(entityId)) continue;
 
     const entity = buildingsDataSource.entities.add({
       id: entityId,
       name: props.name || `Building ${props.id || index}`,
+      show: zoneMatchesActive(props.zone),
       polygon: {
         hierarchy: Cesium.Cartesian3.fromDegreesArray(flatCoords),
         height: 0.0,
         extrudedHeight: isExtruded ? height : 0.0,
         material: baseColor,
-        outline: showOutlines,
-        outlineColor: outlineColor,
-        outlineWidth: 1.5
+        outline: false,
+        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 6000)
       },
       properties: new Cesium.PropertyBag({
         id: props.id || index,
@@ -148,6 +158,7 @@ export async function createBuildingsLayer(viewer, geojsonData, onSelectCallback
 
     if (isProminent && centroid) {
       labelsDataSource.entities.add({
+        show: zoneMatchesActive(props.zone),
         id: `label-${entity.id}`,
         name: props.name,
         position: Cesium.Cartesian3.fromDegrees(centroid[0], centroid[1], height + 10),
@@ -174,7 +185,7 @@ export async function createBuildingsLayer(viewer, geojsonData, onSelectCallback
         }
       });
     }
-  });
+  }
 
   buildingsDataSource.entities.resumeEvents();
   labelsDataSource.entities.resumeEvents();
@@ -184,6 +195,34 @@ export async function createBuildingsLayer(viewer, geojsonData, onSelectCallback
     dataSource: buildingsDataSource,
     count: buildingsDataSource.entities.values.length
   };
+}
+
+function zoneMatchesActive(zone) {
+  if (activeZone === 'all') return true;
+  const z = String(zone || '');
+  return activeZone === 'aditya' ? /Aditya|Surampalem/i.test(z) : /Kakinada/i.test(z);
+}
+
+export function setBuildingsZone(zone) {
+  activeZone = zone;
+  if (!buildingsDataSource) return;
+  for (const e of buildingsDataSource.entities.values) {
+    e.show = zoneMatchesActive(e.properties?.zone?.getValue?.());
+  }
+  if (labelsDataSource) {
+    for (const l of labelsDataSource.entities.values) {
+      const b = buildingEntitiesMap.get(String(l.id).replace('label-', ''));
+      l.show = b ? b.show : false;
+    }
+  }
+  viewerInstance?.scene?.requestRender?.();
+}
+
+export function isBuildingEntity(entity) {
+  if (!entity) return false;
+  if (buildingEntitiesMap.has(entity.id)) return true;
+  // Detail/floor entities belong to the selected building.
+  return Boolean(selectedEntity && detailDataSource?.entities.getById(entity.id));
 }
 
 function setupBuildingPicker(viewer) {
@@ -204,8 +243,10 @@ function setupBuildingPicker(viewer) {
         selectBuilding(entity, true);
         return;
       }
+      if (isBuildingEntity(entity)) return; // clicked selected building detail
     }
-    clearBuildingSelection();
+    // Empty/non-building clicks are handled by main.js dispatcher priority;
+    // do not clear here or district zoom-out races selection.
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
 }
 
@@ -215,7 +256,7 @@ export function selectBuilding(entity, shouldFlyTo = false) {
       const centroid = entity.properties.centroid.getValue();
       const area = entity.properties.area ? entity.properties.area.getValue() : 1500;
       const maxDim = Math.max(Math.sqrt(area || 1500), 40);
-      const offsetDist = Math.max(maxDim * 2.2, 140.0);
+      const offsetDist = Math.min(Math.max(maxDim * 2.2, 140.0), 420.0);
       const dLat = (offsetDist * 0.70) / 110574;
       const dLon = (offsetDist * 0.70) / (111320 * Math.cos(centroid[1] * Math.PI / 180));
       const camAlt = Math.max(offsetDist * 0.65, 80.0);
@@ -280,22 +321,15 @@ export function selectBuilding(entity, shouldFlyTo = false) {
   if (shouldFlyTo && viewerInstance && centroid) {
     const area = rawProps.area ? rawProps.area.getValue() : 1500;
     const maxDim = Math.max(Math.sqrt(area || 1500), 40);
-    const offsetDist = Math.max(maxDim * 2.2, 140.0);
+    const offsetDist = Math.min(Math.max(maxDim * 2.2, 140.0), 420.0);
     const dLat = (offsetDist * 0.70) / 110574;
     const dLon = (offsetDist * 0.70) / (111320 * Math.cos(centroid[1] * Math.PI / 180));
     const camAlt = Math.max(offsetDist * 0.65, 80.0);
 
-    viewerInstance.camera.setView({
-      destination: Cesium.Cartesian3.fromDegrees(
-        centroid[0] + dLon,
-        centroid[1] - dLat,
-        camAlt
-      ),
-      orientation: {
-        heading: Cesium.Math.toRadians(315.0),
-        pitch: Cesium.Math.toRadians(-22.0),
-        roll: 0.0
-      }
+    viewerInstance.camera.flyTo({
+      destination: Cesium.Cartesian3.fromDegrees(centroid[0] + dLon, centroid[1] - dLat, camAlt),
+      orientation: { heading: Cesium.Math.toRadians(315.0), pitch: Cesium.Math.toRadians(-22.0), roll: 0.0 },
+      duration: 1.0
     });
   }
 
@@ -486,43 +520,7 @@ export function renderBuildingFloors(entity, activeLevel = 'all') {
       }
     });
 
-    // Rooftop Elevator Penthouse (Cube) with Antenna
-    detailDataSource.entities.add({
-      id: `rooftop-penthouse-${buildingId}`,
-      position: Cesium.Cartesian3.fromDegrees(centroid[0] - 0.00003, centroid[1] + 0.00003, height + 2.0),
-      box: {
-        dimensions: new Cesium.Cartesian3(5.5, 4.5, 3.8),
-        material: Cesium.Color.fromCssColorString('#64748b'),
-        outline: true,
-        outlineColor: Cesium.Color.fromCssColorString('#e2e8f0')
-      }
-    });
-
-    detailDataSource.entities.add({
-      id: `rooftop-antenna-${buildingId}`,
-      polyline: {
-        positions: Cesium.Cartesian3.fromDegreesArrayHeights([
-          centroid[0] - 0.00003, centroid[1] + 0.00003, height + 3.8,
-          centroid[0] - 0.00003, centroid[1] + 0.00003, height + 6.2
-        ]),
-        width: 3.0,
-        material: Cesium.Color.fromCssColorString('#cbd5e1')
-      }
-    });
-
-    // Rooftop cylindrical water tank
-    detailDataSource.entities.add({
-      id: `rooftop-tank-${buildingId}`,
-      position: Cesium.Cartesian3.fromDegrees(centroid[0] + 0.00004, centroid[1] + 0.00003, height + 1.8),
-      cylinder: {
-        length: 3.2,
-        topRadius: 2.0,
-        bottomRadius: 2.0,
-        material: Cesium.Color.fromCssColorString('#94a3b8'),
-        outline: true,
-        outlineColor: Cesium.Color.fromCssColorString('#cbd5e1')
-      }
-    });
+    // Rooftop detail removed: penthouse/antenna/tank were invented, not in data.
 
     // Elevation Ladder Ruler Ticks & Labels on the left edge (Image 2 match)
     const ladderLevels = [];
@@ -871,7 +869,7 @@ export function findOrCreateInspectableBuilding(options = {}) {
 
       matched = buildingsDataSource.entities.add({
         id: safeId,
-        name,
+        name: `${name} (mock footprint)`,
         polygon: {
           hierarchy: Cesium.Cartesian3.fromDegreesArray(flatCoords),
           height: 0.0,
@@ -887,7 +885,7 @@ export function findOrCreateInspectableBuilding(options = {}) {
           zone: districtName || 'Andhra Pradesh',
           buildingType: kind === 'station' ? 'Police Command Facility' : kind === 'shelter' ? 'Emergency Relief Shelter' : kind === 'incident' ? 'Tactical Incident Structure' : '3D Tactical Building',
           height,
-          heightSource: 'hero:tactical',
+          heightSource: 'mock:placeholder-footprint',
           levels,
           description,
           centroid: [lng, lat],
